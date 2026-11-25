@@ -91,6 +91,27 @@ class Brief(Contract):
     changes: list[str] = Field(default_factory=list)
 
 
+class CurrentFeeling(Contract):
+    label: Literal["焦虑", "压力", "低落", "平静", "积极", "其他"]
+    evidence: str = Field(min_length=1)
+    source: Literal["user_reported", "inferred"]
+
+
+class EmotionAssessment(Contract):
+    feelings: list[CurrentFeeling] = Field(description="用户当前感受。空列表表示未知。")
+
+
+class SupportPlan(Contract):
+    suggestion: str = Field(min_length=1)
+
+
+class AssessmentPreview(Contract):
+    emotion_assessment: EmotionAssessment
+    support_plan: SupportPlan
+    target_experience_axes: TargetExperienceAxes | None = None
+    brief: Brief | None = None
+
+
 class Plan(Contract):
     action: Literal["ask", "retrieve", "generate", "stop"]
     brief: Brief | None = None
