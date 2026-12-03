@@ -87,6 +87,7 @@ class Brief(Contract):
     request: str = Field(min_length=1)
     scene: str = Field(min_length=1)
     target_experience_axes: TargetExperienceAxes | None = None
+    generation_prompt: str | None = None
     defaults_used: list[str] = Field(default_factory=list)
     changes: list[str] = Field(default_factory=list)
 

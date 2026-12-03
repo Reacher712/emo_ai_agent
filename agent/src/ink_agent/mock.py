@@ -46,9 +46,12 @@ class MockModelClient:
 
 class MockImageBackend:
     def generate(self, brief, *, operation_id, seed):
+        description = brief.generation_prompt
+        if description is None:
+            description = f"{brief.scene}；调整：{'、'.join(brief.changes) or '无'}"
         return Candidate(
             artifact_id=f"mock-{sha256(operation_id.encode()).hexdigest()[:16]}",
-            description=f"[模拟作品，无真实图片] {brief.scene}；调整：{'、'.join(brief.changes) or '无'}",
+            description=f"[模拟作品，无真实图片] {description}",
             seed=seed,
         )
 

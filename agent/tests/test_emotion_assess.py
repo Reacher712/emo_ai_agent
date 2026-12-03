@@ -78,3 +78,24 @@ def test_cli_rejects_out_of_range_axes(monkeypatch, capsys):
     assert captured.out == ""
     assert "评估 JSON 校验失败" in captured.err
     assert "axes.brightness" in captured.err
+
+
+def test_assess_retries_paraphrased_evidence(monkeypatch):
+    calls = []
+
+    def chat(payload):
+        calls.append(payload)
+        evidence = "我感觉很焦虑" if len(calls) == 1 else "感觉很焦虑"
+        return json.dumps({
+            "emotion_assessment": {"feelings": [
+                {"label": "焦虑", "evidence": evidence, "source": "user_reported"},
+            ]},
+            "support_plan": {"suggestion": "愿意说说刚才发生了什么吗？"},
+            "creation": None,
+        })
+
+    monkeypatch.setattr(emotion_support, "_chat", chat)
+    result = emotion_support.assess("我现在很紧张，感觉很焦虑")
+    assert len(calls) == 2
+    assert result.emotion_assessment.feelings[0].evidence == "感觉很焦虑"
+    assert "不改写" in calls[1]["messages"][0]["content"]

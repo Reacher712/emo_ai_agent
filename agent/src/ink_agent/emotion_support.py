@@ -105,11 +105,14 @@ def model_reply(messages: list[dict[str, str]], schema: dict | None = None) -> s
     return _chat(payload)
 
 
-def structured_reply(schema: type[ResponseContract], prompt: str, message: str) -> ResponseContract:
+def structured_reply(schema: type[ResponseContract], prompt: str, message: str, *, exact_evidence: bool = False) -> ResponseContract:
+    response_schema = schema.model_json_schema()
+    if exact_evidence:
+        response_schema["$defs"]["CurrentFeeling"]["properties"]["evidence"]["enum"] = [message]
     content = model_reply([
         {"role": "system", "content": prompt},
         {"role": "user", "content": message},
-    ], schema.model_json_schema())
+    ], response_schema)
     try:
         return schema.model_validate_json(content)
     except ValidationError as exc:
@@ -142,9 +145,24 @@ def assess(message: str) -> AssessmentPreview:
     message = message.strip()
     if not message:
         raise ValueError("评估文本不能为空。")
-    assessment = structured_reply(ModelAssessment, SYSTEM_PROMPT, message)
-    emotion = assessment.emotion_assessment or EmotionAssessment(feelings=[])
-    validate_emotion_evidence(emotion, [message])
+    prompt = SYSTEM_PROMPT
+    for attempt in range(2):
+        assessment = structured_reply(ModelAssessment, prompt, message, exact_evidence=bool(attempt))
+        emotion = assessment.emotion_assessment or EmotionAssessment(feelings=[])
+        try:
+            validate_emotion_evidence(emotion, [message])
+            if assessment.creation and assessment.creation.request_quote not in message:
+                raise AssessmentError("创作要求包含原文中不存在的引文。")
+        except AssessmentError as exc:
+            if attempt:
+                raise
+            prompt = (
+                SYSTEM_PROMPT + "\n上次回答未通过原文校验：" + str(exc)
+                + "请重新分析。evidence 和 request_quote 必须逐字复制用户消息中连续存在的文字，"
+                "保留原字和标点，不增添主语、不改写、不拼接。无法找到依据时省略该项。"
+            )
+        else:
+            break
 
     preview = AssessmentPreview(
         emotion_assessment=emotion,

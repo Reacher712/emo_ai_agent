@@ -4,7 +4,7 @@ from time import time
 import pytest
 
 from ink_agent.mock import MockImageBackend, MockModelClient
-from ink_agent.schemas import Review
+from ink_agent.schemas import Review, TargetExperienceAxes
 from ink_agent.service import AgentService
 
 
@@ -97,6 +97,55 @@ def test_one_revision_can_succeed(tmp_path):
         task = app.wait(app.submit("画一幅画"))
         assert task["status"] == "published"
         assert task["generation_count"] == 2
+
+
+@pytest.mark.parametrize("scenario", ["direct", "retrieve"])
+def test_generation_renders_axes_again_after_review(tmp_path, scenario):
+    axes = TargetExperienceAxes(brightness=4, vitality=4)
+    generation_briefs = []
+    retrieval_briefs = []
+
+    class Planner(MockModelClient):
+        def plan(self, state):
+            plan = super().plan(state)
+            plan.brief.target_experience_axes = axes
+            plan.brief.generation_prompt = "过期提示词"
+            return plan
+
+        def review(self, state, candidate):
+            if state["generation_count"] == 1:
+                return Review(decision="revise", changes=["将飞鸟换成摇动的竹叶"])
+            return Review(decision="accept")
+
+    class Backend(MockImageBackend):
+        def retrieve(self, brief):
+            retrieval_briefs.append(brief)
+            return None
+
+        def generate(self, brief, **kwargs):
+            generation_briefs.append(brief)
+            return super().generate(brief, **kwargs)
+
+    with AgentService(tmp_path, model=Planner(), backend=Backend()) as app:
+        task = app.wait(app.submit("我现在很紧张，想看春景", scenario=scenario))
+
+    assert task["status"] == "published"
+    assert task["generation_count"] == 2
+    first, second = generation_briefs
+    for brief in (first, second):
+        assert brief.target_experience_axes == axes
+        assert "通透晨光" in brief.generation_prompt
+        assert "新生枝叶" in brief.generation_prompt
+        assert "柔暖光线" not in brief.generation_prompt
+        assert "过期提示词" not in brief.generation_prompt
+    assert "将飞鸟换成摇动的竹叶" not in first.generation_prompt
+    assert "将飞鸟换成摇动的竹叶" in second.generation_prompt
+    assert second.generation_prompt in task["published"]["description"]
+    if scenario == "retrieve":
+        assert len(retrieval_briefs) == 1
+        assert retrieval_briefs[0].generation_prompt == "过期提示词"
+    else:
+        assert not retrieval_briefs
 
 
 @pytest.mark.parametrize("text", ["[risk]", "[uncertain]"])

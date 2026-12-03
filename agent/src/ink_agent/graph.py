@@ -4,6 +4,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 from pydantic import ValidationError
 
+from .creation_prompt import build_generation_prompt
 from .schemas import Answer, Brief, Candidate, Plan, Question, Review, State
 
 
@@ -112,10 +113,13 @@ def build_graph(model, backend, store, settings, checkpointer):
                 # Exactly one retrieval-to-generation transition, no model loop.
             if count >= settings.max_generations:
                 return {"route": "fallback"}
+            generation_brief = brief.model_copy(
+                update={"generation_prompt": build_generation_prompt(brief)},
+            )
             count += 1
             operation_id = f"{state['task_id']}:generate:{count}"
             payload = store.operation(operation_id, lambda: Candidate.model_validate(
-                backend.generate(brief, operation_id=operation_id, seed=42 + count - 1)
+                backend.generate(generation_brief, operation_id=operation_id, seed=42 + count - 1)
             ).model_dump())
             return {"candidate": payload, "generation_count": count,
                     "action": "generate", "status": "reviewing", "route": "review"}
