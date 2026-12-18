@@ -57,6 +57,10 @@ class AssessmentError(RuntimeError):
     """An error reported by the assessment CLI."""
 
 
+class AxisEvidenceError(AssessmentError):
+    """Axis scores lack valid support from the supplied art preferences."""
+
+
 def _chat(payload: dict) -> str:
     request = Request(
         OLLAMA_URL,
@@ -132,12 +136,12 @@ def rate_axes(quotes: list[str]) -> TargetExperienceAxes | None:
         return None
     rating = structured_reply(ExperienceRating, AXES_PROMPT, "\n".join(quotes))
     if any(not target or not any(target in quote for quote in quotes) for target in rating.target_quotes):
-        raise AssessmentError("目标体验依据必须来自用户的创作要求。")
+        raise AxisEvidenceError("目标体验依据必须来自用户的创作要求。")
     scores = rating.axes.model_dump(exclude={"axis_version", "target_source"}, exclude_none=True)
     if not scores:
         return None
     if not rating.target_quotes:
-        raise AssessmentError("六轴评分缺少用户明确表达的目标体验依据。")
+        raise AxisEvidenceError("六轴评分缺少用户明确表达的目标体验依据。")
     return TargetExperienceAxes(target_source="user_explicit", **scores)
 
 
